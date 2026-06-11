@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Zap, Send, RotateCcw, AlertTriangle, Sun, Moon,
-  Tag, TrendingUp, ChevronRight, Loader2, Layers, X,
+  Tag, TrendingUp, ChevronRight, Loader2, Layers, X, MapPin,
 } from 'lucide-react'
 
 /* ── Конфиг тяжести ──────────────────────────────────────────────────────── */
@@ -205,6 +205,12 @@ export default function App() {
   const [error, setError] = useState('')
   const [animKey, setAnimKey] = useState(0)
 
+  // Адрес обращения
+  const [locality, setLocality] = useState('')
+  const [street, setStreet] = useState('')
+  const [house, setHouse] = useState('')
+  const [municipality, setMunicipality] = useState('')
+
   // Группы и темы из /groups
   const [groupsMap, setGroupsMap] = useState({})
   const allGroups = ['Общее обращение', ...Object.keys(groupsMap).filter(g => g !== 'Общее обращение')]
@@ -337,6 +343,10 @@ export default function App() {
     setManualGroup(null)
     setThemeIsManual(false)
     setManualTheme(null)
+    setLocality('')
+    setStreet('')
+    setHouse('')
+    setMunicipality('')
     setTimeout(() => textareaRef.current?.focus(), 50)
   }
 
@@ -426,7 +436,7 @@ export default function App() {
 
         {/* Карточка ввода */}
         <div
-          className="w-full max-w-2xl rounded-2xl border p-6 anim-up"
+          className="w-full max-w-2xl rounded-[28px] border p-6 anim-up"
           style={{
             background: 'var(--bg-card)',
             borderColor: 'var(--border)',
@@ -475,6 +485,58 @@ export default function App() {
             onFocus={e => { e.target.style.borderColor = '#dc2626'; e.target.style.boxShadow = '0 0 0 3px rgba(220,38,38,0.12)' }}
             onBlur={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none' }}
           />
+
+          {/* ── Адрес обращения ───────────────────────────────────────── */}
+          <div className="mt-3">
+            <div className="flex items-center gap-1.5 mb-2">
+              <MapPin className="w-3.5 h-3.5" style={{ color: 'var(--muted)' }} />
+              <span className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                Адрес обращения
+              </span>
+            </div>
+            <div className="flex gap-2 mb-2">
+              <input
+                type="text"
+                value={locality}
+                onChange={e => setLocality(e.target.value)}
+                placeholder="Населённый пункт"
+                className="flex-1 rounded-xl px-3 py-2 text-sm outline-none transition-all duration-200"
+                style={{ background: 'var(--bg-sub)', color: 'var(--text)', border: '1.5px solid var(--border)' }}
+                onFocus={e => { e.target.style.borderColor = '#dc2626'; e.target.style.boxShadow = '0 0 0 3px rgba(220,38,38,0.10)' }}
+                onBlur={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none' }}
+              />
+              <input
+                type="text"
+                value={street}
+                onChange={e => setStreet(e.target.value)}
+                placeholder="Улица"
+                className="flex-[1.4] rounded-xl px-3 py-2 text-sm outline-none transition-all duration-200"
+                style={{ background: 'var(--bg-sub)', color: 'var(--text)', border: '1.5px solid var(--border)' }}
+                onFocus={e => { e.target.style.borderColor = '#dc2626'; e.target.style.boxShadow = '0 0 0 3px rgba(220,38,38,0.10)' }}
+                onBlur={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none' }}
+              />
+              <input
+                type="text"
+                value={house}
+                onChange={e => setHouse(e.target.value)}
+                placeholder="Дом"
+                className="w-20 rounded-xl px-3 py-2 text-sm outline-none transition-all duration-200"
+                style={{ background: 'var(--bg-sub)', color: 'var(--text)', border: '1.5px solid var(--border)' }}
+                onFocus={e => { e.target.style.borderColor = '#dc2626'; e.target.style.boxShadow = '0 0 0 3px rgba(220,38,38,0.10)' }}
+                onBlur={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none' }}
+              />
+            </div>
+            <input
+              type="text"
+              value={municipality}
+              onChange={e => setMunicipality(e.target.value)}
+              placeholder="Муниципалитет (необязательно)"
+              className="w-full rounded-xl px-3 py-2 text-sm outline-none transition-all duration-200"
+              style={{ background: 'var(--bg-sub)', color: 'var(--text)', border: '1.5px solid var(--border)' }}
+              onFocus={e => { e.target.style.borderColor = '#dc2626'; e.target.style.boxShadow = '0 0 0 3px rgba(220,38,38,0.10)' }}
+              onBlur={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none' }}
+            />
+          </div>
 
           {/* ── Группа и тема ─────────────────────────────────────────── */}
           <div className="flex gap-3 mt-3">
@@ -564,7 +626,7 @@ export default function App() {
           <div
             key={animKey}
             ref={resultRef}
-            className="w-full max-w-2xl rounded-2xl overflow-hidden anim-up"
+            className="w-full max-w-2xl rounded-[28px] overflow-hidden anim-up"
             style={{
               border: `1.5px solid ${cfg.border}`,
               background: 'var(--bg-card)',
@@ -595,7 +657,20 @@ export default function App() {
                   {cfg.desc}
                 </div>
               </div>
-              <div className="text-4xl flex-shrink-0 select-none">{cfg.emoji}</div>
+              <div className="flex-shrink-0 select-none relative w-12 h-12">
+                {/* внешнее свечение */}
+                <div className="absolute inset-0 rounded-full blur-md opacity-60" style={{ background: cfg.grad }} />
+                {/* кольцо */}
+                <div
+                  className="absolute inset-0 rounded-full"
+                  style={{ background: cfg.grad, boxShadow: `0 0 0 3px rgba(${cfg.glow},0.25), 0 4px 16px rgba(${cfg.glow},0.5)` }}
+                />
+                {/* блик */}
+                <div
+                  className="absolute rounded-full"
+                  style={{ top: '18%', left: '20%', width: '35%', height: '28%', background: 'rgba(255,255,255,0.45)', filter: 'blur(2px)' }}
+                />
+              </div>
             </div>
 
             {/* Детали: группа, тема, уверенность */}
@@ -664,6 +739,21 @@ export default function App() {
                 </div>
               </div>
             </div>
+
+            {/* Адрес */}
+            {(locality || street || house || municipality) && (
+              <div className="px-6 pb-1">
+                <div
+                  className="flex items-center gap-2 px-4 py-2.5 rounded-xl text-sm"
+                  style={{ background: 'var(--bg-sub)' }}
+                >
+                  <MapPin className="w-3.5 h-3.5 flex-shrink-0 text-red-500" />
+                  <span style={{ color: 'var(--text-2)' }}>
+                    {[municipality, locality, street && `ул. ${street}`, house && `д. ${house}`].filter(Boolean).join(', ')}
+                  </span>
+                </div>
+              </div>
+            )}
 
             {/* Шкала тяжести */}
             <div className="px-6 pb-5">
