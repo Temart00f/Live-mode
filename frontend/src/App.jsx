@@ -1,7 +1,7 @@
-import { useState, useEffect, useRef } from 'react'
+import { useState, useEffect, useRef, useCallback } from 'react'
 import {
   Zap, Send, RotateCcw, AlertTriangle, Sun, Moon,
-  Tag, TrendingUp, ChevronRight, Loader2,
+  Tag, TrendingUp, ChevronRight, Loader2, Layers, X,
 } from 'lucide-react'
 
 /* ── Конфиг тяжести ──────────────────────────────────────────────────────── */
@@ -43,7 +43,7 @@ const SEV = {
   },
 }
 
-/* ── Примеры для быстрого заполнения ─────────────────────────────────────── */
+/* ── Примеры ─────────────────────────────────────────────────────────────── */
 const EXAMPLES = [
   'В доме №12 по ул. Ленина уже неделю нет горячей воды, управляющая компания не реагирует на заявки',
   'На перекрёстке Маркса и Гагарина огромная яма на дороге, машины объезжают по тротуару',
@@ -52,7 +52,151 @@ const EXAMPLES = [
   'Прорыв трубы горячего водоснабжения на ул. Красный Путь, кипяток заливает подвал жилого дома',
 ]
 
-/* ── Компонент ───────────────────────────────────────────────────────────── */
+/* ── Правила авто-определения группы (зеркало backend._GROUP_RULES) ────────── */
+const GROUP_RULES = [
+  { kws: ['жкх', 'водоснабж', 'канализ', 'отопл', 'горячая вода', 'холодная вода', 'управляющ', 'тепл', 'котельн', 'батарея', 'труб', 'сантехн'], group: 'ЖКХ' },
+  { kws: ['дорог', 'яма', 'асфальт', 'тротуар', 'дорожн', 'мост', 'колдобин', 'покрыт', 'пешеход'], group: 'Дороги' },
+  { kws: ['мусор', 'свалк', 'вывоз', 'тко', 'бак', 'контейнер', 'отход', 'полигон'], group: 'Вывоз мусора' },
+  { kws: ['автобус', 'маршрут', 'остановк', 'проезд', 'маршрутк'], group: 'Транспорт' },
+  { kws: ['экологи', 'выброс', 'запах завод', 'река загрязн', 'лес рубк'], group: 'Экология' },
+  { kws: ['школ', 'детск сад', 'образован', 'учитель', 'гимназ', 'лицей'], group: 'Образование' },
+  { kws: ['больниц', 'врач', 'медицин', 'скорая', 'поликлиник', 'фельдшер', 'аптек'], group: 'Здравоохранение' },
+  { kws: ['фонар', 'освещен', 'темно на улиц'], group: 'Освещение' },
+  { kws: ['благоустройств', 'парк', 'скамейк', 'детская площадк', 'газон', 'сквер'], group: 'Благоустройство' },
+  { kws: ['электр', 'электроэнерги', 'обесточ'], group: 'Электроснабжение' },
+  { kws: ['газоснабж', 'утечка газ'], group: 'Газоснабжение' },
+  { kws: ['пособи', 'льготы', 'пенси', 'малоимущ', 'многодетн', 'инвалид'], group: 'Соцзащита' },
+]
+
+/* ── Правила авто-определения темы ───────────────────────────────────────── */
+const THEME_RULES = {
+  'ЖКХ': [
+    { kws: ['водоснабж', 'горячая вода', 'холодная вода', 'водопров', 'вода отключ'], theme: 'Водоснабжение' },
+    { kws: ['отопл', 'тепл', 'батарея', 'котельн', 'теплоснабж'], theme: 'Теплоснабжение' },
+    { kws: ['канализ', 'сточ', 'засор', 'унитаз'], theme: 'Канализация' },
+    { kws: ['управляющ', ' ук ', 'тсж'], theme: 'Управляющая компания' },
+  ],
+  'Дороги': [
+    { kws: ['яма', 'выбоин', 'колдобин', 'асфальт', 'покрыт'], theme: 'Ямы и выбоины' },
+    { kws: ['тротуар', 'пешеход'], theme: 'Тротуары' },
+    { kws: ['мост', 'путепровод'], theme: 'Мосты и переезды' },
+    { kws: ['разметк', 'знак дорожн'], theme: 'Дорожная разметка' },
+  ],
+  'Вывоз мусора': [
+    { kws: ['свалк', 'несанкцион'], theme: 'Несанкционированные свалки' },
+    { kws: ['контейнер', 'бак', 'площадк'], theme: 'Контейнерные площадки' },
+    { kws: ['вывоз', 'тко', 'мусоровоз'], theme: 'Вывоз ТКО' },
+  ],
+  'Транспорт': [
+    { kws: ['автобус', 'маршрутк', 'троллейбус', 'трамвай'], theme: 'Маршрутный транспорт' },
+    { kws: ['остановк'], theme: 'Остановки' },
+    { kws: ['расписани', 'опаздыва'], theme: 'Расписание движения' },
+  ],
+  'Экология': [
+    { kws: ['воздух', 'выброс', 'завод', 'дым', 'запах'], theme: 'Загрязнение воздуха' },
+    { kws: ['река', 'озер', 'водоём', 'пруд'], theme: 'Загрязнение водоёмов' },
+    { kws: ['дерев', 'рубк', 'лес'], theme: 'Вырубка деревьев' },
+  ],
+  'Образование': [
+    { kws: ['школ', 'учитель', 'урок', 'гимназ', 'лицей'], theme: 'Школы' },
+    { kws: ['детск сад', 'ясли', 'дошкольн'], theme: 'Детские сады' },
+  ],
+  'Здравоохранение': [
+    { kws: ['поликлиник', 'врач', 'запись', 'талон'], theme: 'Поликлиники' },
+    { kws: ['скорая', 'неотложк'], theme: 'Скорая помощь' },
+    { kws: ['лекарств', 'аптек', 'препарат'], theme: 'Лекарственное обеспечение' },
+  ],
+  'Освещение': [
+    { kws: ['фонар', 'лампа', 'столб'], theme: 'Уличное освещение' },
+    { kws: ['подъезд', 'лестниц'], theme: 'Подъездное освещение' },
+  ],
+  'Благоустройство': [
+    { kws: ['парк', 'сквер', 'аллея'], theme: 'Парки и скверы' },
+    { kws: ['детская площадк', 'качел', 'горк'], theme: 'Детские площадки' },
+    { kws: ['газон', 'трава', 'зелен'], theme: 'Газоны и зелёные насаждения' },
+  ],
+  'Электроснабжение': [
+    { kws: ['обесточ', 'свет отключ', 'электр отключ'], theme: 'Отключение электричества' },
+    { kws: ['провод', 'трансформатор', 'подстанц'], theme: 'Аварии на электросетях' },
+  ],
+  'Газоснабжение': [
+    { kws: ['газ отключ', 'нет газ'], theme: 'Отключение газа' },
+    { kws: ['утечка', 'запах газ'], theme: 'Утечки газа' },
+  ],
+  'Соцзащита': [
+    { kws: ['пособи', 'льготы', 'выплат'], theme: 'Льготы и пособия' },
+    { kws: ['пенси', 'пенсионер'], theme: 'Пенсионное обеспечение' },
+    { kws: ['инвалид', 'ограниченн'], theme: 'Поддержка инвалидов' },
+  ],
+}
+
+function detectGroup(text) {
+  const t = text.toLowerCase()
+  for (const { kws, group } of GROUP_RULES) {
+    if (kws.some(kw => t.includes(kw))) return group
+  }
+  return 'Общее обращение'
+}
+
+function detectTheme(text, group) {
+  const t = text.toLowerCase()
+  const rules = THEME_RULES[group] ?? []
+  for (const { kws, theme } of rules) {
+    if (kws.some(kw => t.includes(kw))) return theme
+  }
+  return null
+}
+
+/* ── Вспомогательный компонент: селект ────────────────────────────────────── */
+function SelectField({ label, value, options, isAuto, onManualChange, onReset, dark }) {
+  return (
+    <div className="flex-1 min-w-0">
+      <div className="flex items-center justify-between mb-1.5">
+        <label className="text-[11px] font-semibold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+          {label}
+        </label>
+        {!isAuto ? (
+          <button
+            onClick={onReset}
+            className="flex items-center gap-0.5 text-[10px] font-medium px-1.5 py-0.5 rounded-full transition-all hover:scale-105"
+            style={{ background: 'rgba(220,38,38,0.12)', color: '#ef4444' }}
+            title="Вернуть авто-определение"
+          >
+            <X className="w-2.5 h-2.5" />
+            сброс
+          </button>
+        ) : (
+          <span
+            className="text-[10px] px-2 py-0.5 rounded-full font-medium"
+            style={{ background: 'rgba(34,197,94,0.12)', color: '#22c55e' }}
+          >
+            авто
+          </span>
+        )}
+      </div>
+      <select
+        value={value}
+        onChange={e => onManualChange(e.target.value)}
+        className="w-full rounded-xl px-3 py-2 text-sm font-medium outline-none transition-all duration-200 cursor-pointer appearance-none"
+        style={{
+          background: isAuto ? 'var(--bg-sub)' : 'rgba(220,38,38,0.07)',
+          color: 'var(--text)',
+          border: isAuto ? '1.5px solid var(--border)' : '1.5px solid rgba(220,38,38,0.35)',
+          backgroundImage: `url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%2394a3b8' stroke-width='2'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")`,
+          backgroundRepeat: 'no-repeat',
+          backgroundPosition: 'right 12px center',
+          paddingRight: '32px',
+        }}
+      >
+        {options.map(opt => (
+          <option key={opt} value={opt}>{opt}</option>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+/* ── Главный компонент ───────────────────────────────────────────────────── */
 export default function App() {
   const [dark, setDark] = useState(false)
   const [text, setText] = useState('')
@@ -60,12 +204,40 @@ export default function App() {
   const [result, setResult] = useState(null)
   const [error, setError] = useState('')
   const [animKey, setAnimKey] = useState(0)
+
+  // Группы и темы из /groups
+  const [groupsMap, setGroupsMap] = useState({})
+  const allGroups = ['Общее обращение', ...Object.keys(groupsMap).filter(g => g !== 'Общее обращение')]
+
+  // Авто-определённые значения
+  const [autoGroup, setAutoGroup] = useState('Общее обращение')
+  const [autoTheme, setAutoTheme] = useState(null)
+
+  // Ручные значения и флаги
+  const [manualGroup, setManualGroup] = useState(null)
+  const [manualTheme, setManualTheme] = useState(null)
+  const [groupIsManual, setGroupIsManual] = useState(false)
+  const [themeIsManual, setThemeIsManual] = useState(false)
+
+  const effectiveGroup = groupIsManual ? manualGroup : autoGroup
+  const defaultThemeForGroup = (g) => groupsMap[g]?.[groupsMap[g].length - 1] ?? 'Общий вопрос'
+  const effectiveTheme = themeIsManual ? manualTheme : (autoTheme ?? defaultThemeForGroup(effectiveGroup))
+  const themesForGroup = groupsMap[effectiveGroup] ?? ['Общий вопрос']
+
   const resultRef = useRef(null)
   const textareaRef = useRef(null)
+  const debounceRef = useRef(null)
 
   useEffect(() => {
     document.documentElement.setAttribute('data-theme', dark ? 'dark' : 'light')
   }, [dark])
+
+  useEffect(() => {
+    fetch('/groups')
+      .then(r => r.json())
+      .then(data => setGroupsMap(data))
+      .catch(() => {})
+  }, [])
 
   useEffect(() => {
     if (result) {
@@ -74,6 +246,61 @@ export default function App() {
     }
   }, [result])
 
+  // Debounced авто-определение при вводе текста
+  const onTextChange = useCallback((val) => {
+    setText(val)
+    setResult(null)
+    setError('')
+
+    clearTimeout(debounceRef.current)
+    debounceRef.current = setTimeout(() => {
+      if (!val.trim()) {
+        if (!groupIsManual) { setAutoGroup('Общее обращение'); setAutoTheme(null) }
+        return
+      }
+      if (!groupIsManual) {
+        const g = detectGroup(val)
+        setAutoGroup(g)
+        if (!themeIsManual) {
+          const th = detectTheme(val, g)
+          setAutoTheme(th)
+        }
+      } else if (!themeIsManual) {
+        const th = detectTheme(val, effectiveGroup)
+        setAutoTheme(th)
+      }
+    }, 280)
+  }, [groupIsManual, themeIsManual, effectiveGroup])
+
+  const handleManualGroup = (g) => {
+    setManualGroup(g)
+    setGroupIsManual(true)
+    setManualTheme(null)
+    setThemeIsManual(false)
+    setAutoTheme(null)
+  }
+
+  const handleManualTheme = (th) => {
+    setManualTheme(th)
+    setThemeIsManual(true)
+  }
+
+  const resetGroup = () => {
+    setGroupIsManual(false)
+    setManualGroup(null)
+    setThemeIsManual(false)
+    setManualTheme(null)
+    const g = detectGroup(text)
+    setAutoGroup(g)
+    setAutoTheme(detectTheme(text, g))
+  }
+
+  const resetTheme = () => {
+    setThemeIsManual(false)
+    setManualTheme(null)
+    setAutoTheme(detectTheme(text, effectiveGroup))
+  }
+
   const classify = async () => {
     const trimmed = text.trim()
     if (!trimmed || loading) return
@@ -81,10 +308,15 @@ export default function App() {
     setError('')
     setResult(null)
     try {
+      const body = {
+        text: trimmed,
+        group: effectiveGroup !== 'Общее обращение' ? effectiveGroup : null,
+        theme: effectiveTheme !== 'Общий вопрос' ? effectiveTheme : null,
+      }
       const res = await fetch('/classify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ text: trimmed }),
+        body: JSON.stringify(body),
       })
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
       setResult(await res.json())
@@ -99,6 +331,12 @@ export default function App() {
     setText('')
     setResult(null)
     setError('')
+    setAutoGroup('Общее обращение')
+    setAutoTheme(null)
+    setGroupIsManual(false)
+    setManualGroup(null)
+    setThemeIsManual(false)
+    setManualTheme(null)
     setTimeout(() => textareaRef.current?.focus(), 50)
   }
 
@@ -106,6 +344,11 @@ export default function App() {
     setText(ex)
     setResult(null)
     setError('')
+    if (!groupIsManual) {
+      const g = detectGroup(ex)
+      setAutoGroup(g)
+      if (!themeIsManual) setAutoTheme(detectTheme(ex, g))
+    }
     textareaRef.current?.focus()
   }
 
@@ -218,10 +461,10 @@ export default function App() {
           <textarea
             ref={textareaRef}
             value={text}
-            onChange={e => setText(e.target.value)}
+            onChange={e => onTextChange(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter' && e.ctrlKey) classify() }}
             placeholder="Например: В нашем доме по ул. Ленина 5 уже неделю нет горячей воды. Управляющая компания не реагирует на заявки…"
-            rows={5}
+            rows={4}
             className="w-full resize-none rounded-xl px-4 py-3 text-sm outline-none transition-all duration-200"
             style={{
               background: 'var(--bg-sub)',
@@ -232,6 +475,36 @@ export default function App() {
             onFocus={e => { e.target.style.borderColor = '#dc2626'; e.target.style.boxShadow = '0 0 0 3px rgba(220,38,38,0.12)' }}
             onBlur={e => { e.target.style.borderColor = 'var(--border)'; e.target.style.boxShadow = 'none' }}
           />
+
+          {/* ── Группа и тема ─────────────────────────────────────────── */}
+          <div className="flex gap-3 mt-3">
+            <SelectField
+              label="Группа тем"
+              value={effectiveGroup}
+              options={allGroups.length > 1 ? allGroups : ['Общее обращение']}
+              isAuto={!groupIsManual}
+              onManualChange={handleManualGroup}
+              onReset={resetGroup}
+              dark={dark}
+            />
+            <SelectField
+              label="Тема"
+              value={effectiveTheme}
+              options={themesForGroup}
+              isAuto={!themeIsManual}
+              onManualChange={handleManualTheme}
+              onReset={resetTheme}
+              dark={dark}
+            />
+          </div>
+
+          {/* Подсказка */}
+          {(!groupIsManual || !themeIsManual) && text.trim().length > 5 && (
+            <p className="text-[11px] mt-2" style={{ color: 'var(--muted)' }}>
+              <Layers className="w-3 h-3 inline mr-1 opacity-60" />
+              Группа и тема определяются автоматически по тексту — можно переопределить вручную
+            </p>
+          )}
 
           {/* Панель управления */}
           <div className="flex items-center justify-between mt-3">
@@ -305,7 +578,6 @@ export default function App() {
               className="flex items-center gap-5 px-6 py-5"
               style={{ background: cfg.bg, borderBottom: `1px solid ${cfg.border}` }}
             >
-              {/* Число тяжести */}
               <div
                 className="anim-pop w-16 h-16 rounded-2xl flex items-center justify-center flex-shrink-0 font-black text-3xl text-white"
                 style={{
@@ -315,7 +587,6 @@ export default function App() {
               >
                 {result.severity}
               </div>
-
               <div className="flex-1 min-w-0">
                 <div className="font-bold text-lg mb-1" style={{ color: cfg.color }}>
                   {cfg.label}
@@ -324,61 +595,63 @@ export default function App() {
                   {cfg.desc}
                 </div>
               </div>
-
               <div className="text-4xl flex-shrink-0 select-none">{cfg.emoji}</div>
             </div>
 
-            {/* Детали */}
-            <div className="grid grid-cols-2 gap-4 px-6 py-5">
-              {/* Категория */}
-              <div
-                className="rounded-xl p-4 flex items-start gap-3"
-                style={{ background: 'var(--bg-sub)' }}
-              >
+            {/* Детали: группа, тема, уверенность */}
+            <div className="grid grid-cols-3 gap-3 px-6 py-5">
+              {/* Группа тем */}
+              <div className="rounded-xl p-3 flex items-start gap-2.5" style={{ background: 'var(--bg-sub)' }}>
                 <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                  className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
                   style={{ background: 'rgba(220,38,38,0.13)' }}
                 >
-                  <Tag className="w-4 h-4 text-red-500" />
+                  <Layers className="w-3.5 h-3.5 text-red-500" />
                 </div>
-                <div>
-                  <div
-                    className="text-[11px] font-semibold uppercase tracking-wider mb-1"
-                    style={{ color: 'var(--muted)' }}
-                  >
-                    Категория
+                <div className="min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--muted)' }}>
+                    Группа тем
                   </div>
-                  <div className="font-bold text-sm" style={{ color: 'var(--text)' }}>
-                    {result.category}
+                  <div className="font-bold text-xs leading-snug" style={{ color: 'var(--text)' }}>
+                    {result.detected_group}
+                  </div>
+                </div>
+              </div>
+
+              {/* Тема */}
+              <div className="rounded-xl p-3 flex items-start gap-2.5" style={{ background: 'var(--bg-sub)' }}>
+                <div
+                  className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
+                  style={{ background: 'rgba(220,38,38,0.13)' }}
+                >
+                  <Tag className="w-3.5 h-3.5 text-red-500" />
+                </div>
+                <div className="min-w-0">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--muted)' }}>
+                    Тема
+                  </div>
+                  <div className="font-bold text-xs leading-snug" style={{ color: 'var(--text)' }}>
+                    {result.detected_theme}
                   </div>
                 </div>
               </div>
 
               {/* Уверенность */}
-              <div
-                className="rounded-xl p-4 flex items-start gap-3"
-                style={{ background: 'var(--bg-sub)' }}
-              >
+              <div className="rounded-xl p-3 flex items-start gap-2.5" style={{ background: 'var(--bg-sub)' }}>
                 <div
-                  className="w-9 h-9 rounded-xl flex items-center justify-center flex-shrink-0"
+                  className="w-8 h-8 rounded-xl flex items-center justify-center flex-shrink-0 mt-0.5"
                   style={{ background: 'rgba(220,38,38,0.13)' }}
                 >
-                  <TrendingUp className="w-4 h-4 text-red-500" />
+                  <TrendingUp className="w-3.5 h-3.5 text-red-500" />
                 </div>
                 <div className="flex-1 min-w-0">
-                  <div
-                    className="text-[11px] font-semibold uppercase tracking-wider mb-1"
-                    style={{ color: 'var(--muted)' }}
-                  >
+                  <div className="text-[10px] font-semibold uppercase tracking-wider mb-1" style={{ color: 'var(--muted)' }}>
                     Уверенность
                   </div>
-                  <div className="font-bold text-sm mb-2" style={{ color: 'var(--text)' }}>
+                  <div className="font-bold text-xs mb-1.5" style={{ color: 'var(--text)' }}>
                     {(result.confidence * 100).toFixed(1)}%
                   </div>
-                  <div
-                    className="h-1.5 rounded-full overflow-hidden"
-                    style={{ background: 'var(--border)' }}
-                  >
+                  <div className="h-1.5 rounded-full overflow-hidden" style={{ background: 'var(--border)' }}>
                     <div
                       className="conf-bar h-full rounded-full"
                       style={{
@@ -394,10 +667,7 @@ export default function App() {
 
             {/* Шкала тяжести */}
             <div className="px-6 pb-5">
-              <div
-                className="text-[11px] font-semibold uppercase tracking-wider mb-3"
-                style={{ color: 'var(--muted)' }}
-              >
+              <div className="text-[11px] font-semibold uppercase tracking-wider mb-3" style={{ color: 'var(--muted)' }}>
                 Шкала тяжести
               </div>
               <div className="flex gap-2 items-end">
@@ -417,10 +687,7 @@ export default function App() {
                           transitionDelay: `${lvl * 80}ms`,
                         }}
                       />
-                      <span
-                        className="text-[10px] font-semibold"
-                        style={{ color: isActive ? s.color : 'var(--muted)' }}
-                      >
+                      <span className="text-[10px] font-semibold" style={{ color: isActive ? s.color : 'var(--muted)' }}>
                         {lvl}
                       </span>
                     </div>
@@ -439,7 +706,7 @@ export default function App() {
         {!result && !loading && (
           <div className="flex items-center gap-6 anim-fade">
             {[
-              ['0.75', 'F1-score'],
+              ['5%', 'ошибка модели'],
               ['5', 'классов тяжести'],
               ['16 700', 'строк/мин'],
             ].map(([val, label]) => (

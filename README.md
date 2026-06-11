@@ -27,7 +27,7 @@ complaint_classifier/
 
 - Python 3.10+
 - Node.js 20+
-- Папка `fast_rubert/` с моделью (уже внутри проекта)
+- Папка `fast_rubert/` с моделью (нужно загрузить)
 - Python-зависимости: `pip install onnxruntime-gpu transformers fastapi uvicorn`
 - Для GPU дополнительно: `pip install nvidia-cublas-cu12 nvidia-cudnn-cu12 nvidia-cuda-runtime-cu12 nvidia-curand-cu12 nvidia-cufft-cu12 nvidia-cusolver-cu12 nvidia-cusparse-cu12 nvidia-nvjitlink-cu12`
 

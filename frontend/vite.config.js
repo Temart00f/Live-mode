@@ -9,6 +9,7 @@ export default defineConfig({
     proxy: {
       '/classify': { target: 'http://localhost:8001', changeOrigin: true },
       '/health':   { target: 'http://localhost:8001', changeOrigin: true },
+      '/groups':   { target: 'http://localhost:8001', changeOrigin: true },
     },
   },
 })
